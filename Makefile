@@ -33,14 +33,14 @@ help: ## Show this help
 	  /^[a-zA-Z_-]+:.*##/ {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 deps: ## Install system deps (apt, uv) and check Windows-side tools
-	sudo apt-get update -qq
+	sudo apt-get update -qq || echo "warning: apt-get update had errors (unrelated repos?); installing anyway"
 	sudo apt-get install -y openjdk-17-jre-headless zipalign apksigner unzip curl
 	command -v uv >/dev/null || [ -x $(HOME)/.local/bin/uv ] || curl -LsSf https://astral.sh/uv/install.sh | sh
 	missing=0
 	command -v uv.exe  >/dev/null || { echo "Windows: winget install astral-sh.uv"; missing=1; }
 	command -v $(ADB)  >/dev/null || { echo "Windows: winget install Google.PlatformTools (then reopen WSL)"; missing=1; }
 	[ -x "$(WIRESHARK)" ] || echo "(optional) Windows: winget install WiresharkFoundation.Wireshark"
-	[ $$missing = 0 ] && echo "deps OK"
+	if [ $$missing = 0 ]; then echo "deps OK"; else echo "Linux deps OK; install the Windows tools above, then rerun make deps"; exit 1; fi
 
 packages: tools/apktool ## Install Python packages (WSL + Windows) and apktool
 	$(UV) sync
