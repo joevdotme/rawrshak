@@ -1,0 +1,129 @@
+"""bleak-based client for Shining Mask devices. Runs on Windows (WSL2 has no Bluetooth)."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+
+from bleak import BleakClient, BleakScanner
+from bleak.backends.device import BLEDevice
+
+from . import protocol as p
+
+log = logging.getLogger(__name__)
+
+
+async def scan(timeout: float = 8.0) -> list[BLEDevice]:
+    devices = await BleakScanner.discover(timeout=timeout)
+    return [d for d in devices if (d.name or "").startswith(p.DEVICE_NAME_PREFIX)]
+
+
+class Mask:
+    def __init__(self, address: str):
+        self.address = address
+        self.client = BleakClient(address)
+        self.responses: asyncio.Queue[p.Message] = asyncio.Queue()
+        self.paced = False  # set when the mask doesn't ack upload chunks
+
+    async def __aenter__(self) -> "Mask":
+        await self.client.connect()
+        await self.client.start_notify(p.NOTIFY_UUID, self._on_notify)
+        return self
+
+    async def __aexit__(self, *exc) -> None:
+        try:
+            await self.client.stop_notify(p.NOTIFY_UUID)
+        finally:
+            await self.client.disconnect()
+
+    def _on_notify(self, _char, data: bytearray) -> None:
+        msg = p.decode(bytes(data)) if len(data) == 16 else None
+        log.debug("<- %s", msg or bytes(data).hex(" "))
+        if msg:
+            self.responses.put_nowait(msg)
+
+    def _drain(self) -> None:
+        while not self.responses.empty():
+            self.responses.get_nowait()
+
+    async def expect(self, prefix: str, timeout: float = 5.0) -> p.Message:
+        """Wait for a response whose name starts with prefix, skipping others."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout
+        while True:
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                raise TimeoutError(f"no {prefix} from mask")
+            msg = await asyncio.wait_for(self.responses.get(), remaining)
+            if msg.name.startswith(prefix):
+                return msg
+            log.debug("skipping %s while waiting for %s", msg, prefix)
+
+    async def send(self, block: bytes) -> None:
+        log.debug("-> %s", p.decode(block))
+        await self.client.write_gatt_char(p.CMD_UUID, block, response=True)
+
+    # --- high level ---
+
+    async def check(self) -> int:
+        self._drain()
+        await self.send(p.chec())
+        msg = await self.expect("CHEC")
+        return msg.args[0] if msg.args else 0
+
+    async def light(self, level: int) -> None:
+        await self.send(p.light(level))
+
+    async def imag(self, n: int) -> None:
+        await self.send(p.imag(n))
+
+    async def anim(self, n: int) -> None:
+        await self.send(p.anim(n))
+
+    async def play(self, slots: list[int]) -> None:
+        self._drain()
+        await self.send(p.play(slots))
+        try:
+            await self.expect("PLAYOK", timeout=3)
+        except TimeoutError:
+            log.warning("no PLAYOK (continuing)")
+
+    async def delete(self, slots: list[int]) -> None:
+        # Highest ids first, 10 at a time, in case the mask renumbers after deleting.
+        ordered = sorted(slots, reverse=True)
+        for i in range(0, len(ordered), 10):
+            self._drain()
+            await self.send(p.dele(ordered[i : i + 10]))
+            try:
+                await self.expect("DELEOK", timeout=5)
+            except TimeoutError:
+                log.warning("no DELEOK (continuing)")
+
+    async def reset(self) -> int:
+        n = await self.check()
+        if n:
+            await self.delete(list(range(1, n + 1)))
+        return n
+
+    async def upload(self, data: bytes, slot: int, flag: int = p.FLAG_IMAGE) -> None:
+        """Upload raw RGB bytes to a DIY slot: DATS -> chunks -> DATCP."""
+        self._drain()
+        await self.send(p.dats(len(data), slot, flag))
+        await self.expect("DAT", timeout=5)  # DATSOK / DATOK depending on firmware
+        packets = p.upload_packets(data)
+        for i, pkt in enumerate(packets):
+            await self.client.write_gatt_char(p.UPLOAD_UUID, pkt, response=False)
+            print(f"\r  slot {slot}: {i + 1}/{len(packets)} packets", end="", flush=True)
+            if self.paced:
+                await asyncio.sleep(0.03)
+                continue
+            try:
+                await self.expect("REOK", timeout=2)
+            except TimeoutError:
+                # Some firmware doesn't ack chunks; fall back to a fixed pace rather than resending,
+                # since a resend could duplicate data on the mask.
+                log.warning("no REOK for chunk %d; switching to paced upload", i)
+                self.paced = True
+        print()
+        await self.send(p.datcp())
+        await self.expect("DATCP", timeout=5)

@@ -1,2 +1,113 @@
 # rawrshak
-Rorschach LED Mask Hack
+
+Put your own images on a **Gootus SL016 "Shining Mask"** LED mask, inspired by
+[Hacking an LED mask with mitmproxy](https://www.steele.blue/hacking-led-mask-mitmproxy/).
+
+That post swapped GIFs the mask's app downloaded. This mask's app (**Shining Mask**,
+`cn.com.heaton.shiningmask`) works differently: it sends raw RGB images straight to the mask over
+Bluetooth LE, using a protocol others have already reverse-engineered. So this repo:
+
+1. **Reproduces the research**: captures and decrypts the app's Bluetooth traffic. It can also patch the app and
+   run mitmproxy to see its HTTP traffic, as in the article.
+2. **Backs up** the DIY images on your mask, so you can roll back.
+3. **Uploads your own images and GIFs** directly from your PC.
+
+Built for **WSL2 on Windows**. WSL2 has no Bluetooth, so the Bluetooth and mitmproxy parts run with Windows
+Python (`uv.exe`), called from WSL by `scripts/win.sh`. Everything else runs in WSL.
+
+## Quick start
+
+```bash
+make deps          # apt packages + uv; tells you what to winget on Windows (adb, uv)
+make packages      # Python envs (WSL + Windows) + apktool
+make test          # offline tests
+make scan          # find the mask (close the phone app first), saves mask.toml
+make check         # number of DIY images on the mask
+```
+
+### 1. Back up first
+
+The mask has no command to read images back. Instead, `make backup` records the app re-sending your DIY images
+(through Android's Bluetooth HCI snoop log) and rebuilds them from that capture:
+
+```bash
+make backup        # guided; writes backups/<ts>/ and backups/latest
+make list-backups
+```
+
+### 2. Figure out the display size
+
+The SL016's pixel size isn't published. After a capture, `make snoop-decode` prints each DIY upload's byte count
+and the width × height pairs that fit it. Then:
+
+```bash
+make size W=46 H=58          # example only, use the size snoop-decode reports for your mask
+make calibrate               # shows red/green/blue/white corners; fix flip_x/flip_y/order in mask.toml if wrong
+```
+
+### 3. Upload
+
+```bash
+make upload IMG=images/rorschach.gif   # GIF frames go into consecutive slots, then play
+make play SLOTS="3 4 5"
+make light N=80
+```
+
+`upload` refuses to run until a backup exists. Pass `FORCE=1` to skip that check.
+
+### 4. Roll back
+
+```bash
+make restore                   # delete all DIY images, re-upload backups/latest
+make restore BACKUP=backups/20261027-221800
+make reset                     # just delete all DIY images
+```
+
+## Research targets
+
+| | |
+|---|---|
+| `make snoop-howto` | phone steps for enabling the Bluetooth HCI snoop log |
+| `make snoop-pull` | `adb bugreport` → `captures/<ts>/btsnoop_hci.log` |
+| `make snoop-decode` | decrypted command timeline (`LIGHT`, `IMAG`, `DATS`, `PLAY`…) and image sizes |
+| `make wireshark` | open the capture in Windows Wireshark |
+| `make pull-apk patch-apk install-patched` | make the app trust user CAs (apktool + re-sign) |
+| `make cert` | create the mitmproxy CA and push it to the phone |
+| `make sniff-http` | mitmweb on Windows; logs every request to `captures/http-*.log`. Add `SWAP_GIF=x.gif` for the article's GIF swap |
+| `make install-original` | put the store app back |
+
+If the patched app still rejects mitmproxy (certificate pinning), try
+[apk-mitm](https://github.com/shroudedcode/apk-mitm) or Frida.
+
+## Protocol cheat sheet
+
+- **GATT:** commands go to `d44bc439-…9600`, notifications come on `…9601`, and image data goes to `…960a`.
+- **Commands:** each is a 16-byte block (`<len><ASCII name><args>`, zero-padded) encrypted with **AES-128-ECB**
+  under a fixed key shared by every mask (`mask/protocol.py`).
+- **Upload:** `DATS <size:2><slot:2><1>` → `DATSOK`, then 100-byte packets `<n+1><counter><n≤98 RGB bytes>`,
+  each acked with `REOKOK`, then `DATCP <unix time:4>` → `DATCPOK`.
+- **Other commands:** `CHEC` (DIY count), `PLAY <n><slots…>`, `DELE <n><slots…>`, `IMAG <n>`, `ANIM <n>`,
+  `LIGHT <n>`.
+
+## Layout
+
+```
+Makefile              entry points (`make` lists them)
+mask/protocol.py      encryption, command builders, upload packets, response parsing
+mask/ble.py           bleak client (scan, check, upload, play, delete)
+mask/cli.py           `python -m mask ...`
+mask/snoop.py         btsnoop → ATT → decrypted timeline + reassembled images
+mask/image.py         image/GIF ↔ raw mask bytes, test pattern
+addons/sniff.py       mitmproxy logger (+ optional GIF swap)
+scripts/              win.sh (Windows uv), backup.sh, snoop_pull.sh, patch_apk.sh
+mask.toml             per-mask settings (created by make scan / make size)
+```
+
+## Credits
+
+The protocol work is by others:
+[BrickCraftDream/Shining-Mask-stuff](https://github.com/BrickCraftDream/Shining-Mask-stuff/blob/main/ble-protocol.md),
+[BishopFox/shining-mask](https://github.com/BishopFox/shining-mask),
+[GoneUp/mask-go](https://github.com/GoneUp/mask-go),
+[shawnrancatore/shining-mask](https://github.com/shawnrancatore/shining-mask).
+Only use this on masks you own.

@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.pytest_cache/
+tools/
+apk/
+certs/
+captures/
+backups/
+*.keystore
