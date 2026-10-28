@@ -100,7 +100,9 @@ mask/snoop.py         btsnoop → ATT → decrypted timeline + reassembled image
 mask/image.py         image/GIF ↔ raw mask bytes, test pattern
 addons/sniff.py       mitmproxy logger (+ optional GIF swap)
 scripts/              win.sh (Windows uv), backup.sh, snoop_pull.sh, patch_apk.sh
-mask.toml             per-mask settings (created by make scan / make size)
+mask.toml             per-mask settings, not committed (created by make scan / make size;
+                      see mask.toml.example). Those targets rewrite the whole file,
+                      so comments you add to it are lost.
 ```
 
 ## Credits

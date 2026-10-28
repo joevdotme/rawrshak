@@ -1,0 +1,14 @@
+# Copy to mask.toml, or let `make scan` / `make size` create it.
+# Note: `make scan` and `make size` rewrite mask.toml from scratch, so comments
+# and formatting you add to it are lost. Keep notes here or in the README instead.
+[mask]
+# BLE address of your mask. `make scan` fills this in.
+address = ""
+# Display size in pixels. Unknown for the SL016 until measured with
+# `make snoop-decode` (prints candidate sizes) and confirmed by `make calibrate`.
+width = 0
+height = 0
+# Pixel order sent to the mask: "row" (row by row from top-left) or "col" (column by column).
+order = "row"
+flip_x = false
+flip_y = false
