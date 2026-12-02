@@ -28,10 +28,26 @@ def latest_backup() -> Path | None:
 
 
 def next_free_slot() -> int:
-    """First slot after the images in the latest backup (CHEC can't count them)."""
+    """First slot after the highest one in the latest backup (CHEC can't count them).
+
+    A live backup can leave gaps, so the number of images is not the next free id.
+    """
     b = latest_backup()
-    n = len(json.loads((b / "manifest.json").read_text())["images"]) if b else 0
-    return n + 1
+    if not b:
+        return 1
+    images = json.loads((b / "manifest.json").read_text())["images"]
+    return max((e["slot"] for e in images), default=0) + 1
+
+
+def _frames_that_fit(start: int, wanted: int) -> int:
+    """How many of `wanted` frames fit in DIY slots start..MAX_SLOTS."""
+    room = MAX_SLOTS - start + 1
+    if room < 1:
+        sys.exit(
+            f"No free DIY slot at {start} (the mask has slots 1-{MAX_SLOTS}).\n"
+            "Pass --slot to overwrite an existing image, or delete some first."
+        )
+    return min(wanted, room)
 
 
 def _need_address(cfg: config.Config) -> str:
@@ -107,10 +123,10 @@ async def cmd_reset(args, cfg):
 
 async def cmd_upload(args, cfg):
     _need_size(cfg)
-    frames = mimg.load_frames(Path(args.image), cfg, max_frames=args.max_frames)
+    start = args.slot or next_free_slot()
+    frames = mimg.load_frames(Path(args.image), cfg, max_frames=_frames_that_fit(start, args.max_frames))
 
     async def go(m):
-        start = args.slot or next_free_slot()
         slots = list(range(start, start + len(frames)))
         todo = [(s, d) for s, d in zip(slots, frames) if args.reupload or not slot_cache.has(m.address, s, d)]
         if len(todo) < len(frames):
@@ -138,8 +154,7 @@ async def cmd_animate(args, cfg):
     from here at a steady FPS. The mask's own DIY playback is slow; this isn't."""
     _need_size(cfg)
     start = args.slot or next_free_slot()
-    room = MAX_SLOTS - start + 1
-    frames = mimg.load_frames(Path(args.image), cfg, max_frames=min(args.max_frames, room))
+    frames = mimg.load_frames(Path(args.image), cfg, max_frames=_frames_that_fit(start, args.max_frames))
     slots = list(range(start, start + len(frames)))
     addr = _need_address(cfg)
 
