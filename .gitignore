@@ -8,3 +8,5 @@ captures/
 backups/
 *.keystore
 mask.toml
+images/*
+!images/.gitkeep

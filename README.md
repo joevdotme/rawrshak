@@ -55,6 +55,30 @@ make light N=80
 
 `upload` refuses to run until a backup exists. Pass `FORCE=1` to skip that check.
 
+### Inkblots
+
+`make inkblot` generates a looping, symmetric Rorschach inkblot sized for the mask. Every run
+is different unless you pass a seed, and each run prints the seed it used.
+
+```bash
+make inkblot                      # writes images/inkblot.gif + images/inkblot.preview.png
+make inkblot SEED=4 UPLOAD=1      # a specific blot, sent straight to the mask
+make inkblot COLOR=ff2000         # coloured ink
+make inkblot INVERT=1             # dark ink on lit "paper", like the comic (very bright, heavy on battery)
+make inkblot MORPH=0.35           # how much it changes over the loop: 0.2 subtle ... 1.5 wild (default 0.6)
+make inkblot FRAMES=6             # fewer frames = bigger steps (default 10; up to 20 with make animate)
+make speed N=5                    # experimental: may change how fast the mask cycles DIY frames
+```
+
+Save the ones you like (stored in `inkblots.json`, which is committed):
+
+```bash
+make inkblot-save BLOT=spooky     # save the blot you just generated
+make inkblot SAVE=spooky          # or generate + save in one go
+make inkblot BLOT=spooky          # regenerate a saved one (add MORPH=, COLOR=... to tweak it)
+make inkblots                     # list saved ones
+```
+
 ### 4. Roll back
 
 ```bash

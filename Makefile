@@ -117,7 +117,7 @@ sniff-http: ## Run mitmweb on Windows and log the app's HTTP(S) traffic (SWAP_GI
 	$(WIN) run --no-dev --group mitm mitmweb --listen-host 0.0.0.0 --listen-port $(PROXY_PORT) -s addons/sniff.py
 
 ##@ Mask control (Bluetooth via Windows)
-.PHONY: scan check size calibrate light imag anim play
+.PHONY: scan check size calibrate light imag anim play speed
 
 scan: ## Find the mask and save its address to mask.toml
 	$(MASK) scan
@@ -142,6 +142,26 @@ anim: ## Play built-in animation: make anim N=3
 
 play: ## Play DIY slots: make play SLOTS="1 2 3"
 	$(MASK) play $(SLOTS)
+
+speed: ## EXPERIMENTAL: send SPEED N (0-255); documented for text, may change DIY playback speed
+	$(MASK) speed $(N)
+
+##@ Make images
+.PHONY: inkblot inkblot-save inkblots
+
+inkblot: ## Generate images/inkblot.gif (FRAMES MORPH SEED COLOR INVERT=1, BLOT=saved, SAVE=name); UPLOAD=1 / ANIMATE=1 sends it
+	$(UV) run python -m mask.inkblot $(if $(FRAMES),--frames $(FRAMES)) $(if $(MORPH),--morph $(MORPH)) \
+	  $(if $(SEED),--seed $(SEED)) $(if $(COLOR),--color $(COLOR)) $(if $(filter 1,$(INVERT)),--invert) \
+	  $(if $(BLOT),--name $(BLOT)) $(if $(SAVE),--save $(SAVE))
+	$(if $(filter 1,$(UPLOAD)),$(MAKE) upload IMG=images/inkblot.gif)
+	$(if $(filter 1,$(ANIMATE)),$(MAKE) animate IMG=images/inkblot.gif)
+
+inkblot-save: ## Save the last inkblot's settings as a favorite: make inkblot-save BLOT=spooky
+	[ -n "$(BLOT)" ] || { echo "usage: make inkblot-save BLOT=<name>"; exit 1; }
+	$(UV) run python -m mask.inkblot --save-last $(BLOT)
+
+inkblots: ## List saved inkblots
+	$(UV) run python -m mask.inkblot --list
 
 ##@ Backup / upload / rollback
 .PHONY: backup list-backups upload reset restore

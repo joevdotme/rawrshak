@@ -12,6 +12,7 @@ from pathlib import Path
 
 from . import config
 from . import image as mimg
+from . import protocol as p
 from .protocol import MAX_SLOTS
 
 BACKUPS = config.ROOT / "backups"
@@ -83,6 +84,10 @@ async def cmd_imag(args, cfg):
 
 async def cmd_anim(args, cfg):
     await _with_mask(cfg, lambda m: m.anim(args.n))
+
+
+async def cmd_speed(args, cfg):
+    await _with_mask(cfg, lambda m: m.send(p.cmd("SPEED", bytes([args.n & 0xFF]))))
 
 
 async def cmd_play(args, cfg):
@@ -172,6 +177,8 @@ def main(argv=None):
     s = sub.add_parser("imag")
     s.add_argument("n", type=int)
     s = sub.add_parser("anim")
+    s.add_argument("n", type=int)
+    s = sub.add_parser("speed", help="experimental: SPEED command")
     s.add_argument("n", type=int)
     s = sub.add_parser("play")
     s.add_argument("slots", type=int, nargs="+")
