@@ -226,10 +226,15 @@ async def cmd_restore(args, cfg):
 
 async def cmd_calibrate(args, cfg):
     _need_size(cfg)
+    slot = next_free_slot()
+    if slot > MAX_SLOTS:
+        sys.exit(
+            f"No free DIY slot at {slot} (the mask has slots 1-{MAX_SLOTS}).\n"
+            "Delete some images first."
+        )
     data = mimg.to_raw(mimg.test_pattern(cfg), cfg)
 
     async def go(m):
-        slot = next_free_slot()
         print(f"Test pattern -> scratch slot {slot}")
         await m.upload(data, slot)
         await m.play([slot])

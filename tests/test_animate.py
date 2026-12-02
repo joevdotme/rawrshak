@@ -14,7 +14,7 @@ from mask.protocol import MAX_SLOTS
 class FakeMask:
     def __init__(self, address):
         self.address = address
-        self.uploads, self.shown, self.played = [], [], []
+        self.uploads, self.shown, self.played, self.deleted = [], [], [], []
 
     async def upload(self, data, slot):
         self.uploads.append(slot)
@@ -25,6 +25,9 @@ class FakeMask:
 
     async def play(self, s):
         self.played.append(s)
+
+    async def delete(self, s):
+        self.deleted.append(list(s))
 
 
 def test_animate_caches_uploads(tmp_path, monkeypatch):
@@ -131,6 +134,39 @@ def test_upload_stays_within_slots_and_skips_gaps(tmp_path, monkeypatch):
     args.slot = MAX_SLOTS + 1
     with pytest.raises(SystemExit):
         asyncio.run(cli.cmd_upload(args, cfg))
+
+
+def test_calibrate_rejects_slot_past_end(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "BACKUPS", tmp_path)
+    b = tmp_path / "20261201-120000"
+    b.mkdir()
+    # Gaps: three images, but the highest id is the last real slot, so the next id is 21.
+    (b / "manifest.json").write_text(json.dumps({"images": [{"slot": 1}, {"slot": 2}, {"slot": 20}]}))
+    cfg = config.Config(address="AA:BB", width=8, height=10, order="col")
+    mask = FakeMask("AA:BB")
+    _use_mask(monkeypatch, mask)
+    monkeypatch.setattr("builtins.input", lambda *_a, **_k: "")
+
+    with pytest.raises(SystemExit) as full:
+        asyncio.run(cli.cmd_calibrate(SimpleNamespace(), cfg))
+    assert "1-20" in str(full.value)
+    assert mask.uploads == []
+
+
+def test_calibrate_uses_slot_after_highest_backup(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "BACKUPS", tmp_path)
+    b = tmp_path / "20261201-120000"
+    b.mkdir()
+    (b / "manifest.json").write_text(json.dumps({"images": [{"slot": 1}, {"slot": 2}, {"slot": 5}]}))
+    cfg = config.Config(address="AA:BB", width=8, height=10, order="col")
+    mask = FakeMask("AA:BB")
+    _use_mask(monkeypatch, mask)
+    monkeypatch.setattr("builtins.input", lambda *_a, **_k: "")
+
+    asyncio.run(cli.cmd_calibrate(SimpleNamespace(), cfg))
+    assert mask.uploads == [6]
+    assert mask.played == [[6]]
+    assert mask.deleted == [[6]]
 
 
 def test_slot_cache_forget(tmp_path, monkeypatch):
