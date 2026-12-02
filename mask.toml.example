@@ -1,0 +1,15 @@
+# Copy to mask.toml, or let `make scan` / `make size` create it.
+# Note: `make scan` and `make size` rewrite mask.toml from scratch, so comments
+# and formatting you add to it are lost. Keep notes here or in the README instead.
+[mask]
+# BLE address of your mask. `make scan` fills this in.
+address = ""
+# Display size in pixels. Gootus SL016: 46 wide x 58 tall, sent column by column
+# (measured from a capture, confirmed with `make calibrate`). Other masks: run
+# `make snoop-decode` for candidate sizes, then check with `make calibrate`.
+width = 46
+height = 58
+# Pixel order sent to the mask: "row" (row by row from top-left) or "col" (column by column).
+order = "col"
+flip_x = false
+flip_y = false

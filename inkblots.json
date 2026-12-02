@@ -1,0 +1,10 @@
+{
+  "myblot": {
+    "color": "ffffff",
+    "coverage": 0.32,
+    "frames": 19,
+    "invert": false,
+    "morph": 0.6,
+    "seed": 217257
+  }
+}

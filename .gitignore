@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+.pytest_cache/
+tools/
+apk/
+certs/
+captures/
+backups/
+*.keystore
+mask.toml
+images/*
+!images/.gitkeep
+mask-state.json
