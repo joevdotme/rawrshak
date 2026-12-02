@@ -12,8 +12,23 @@ from pathlib import Path
 
 from . import config
 from . import image as mimg
+from .protocol import MAX_SLOTS
 
 BACKUPS = config.ROOT / "backups"
+
+
+def latest_backup() -> Path | None:
+    """Newest backups/<timestamp>/ dir. Avoids the backups/latest symlink, which Windows
+    Python can't always follow over \\wsl.localhost."""
+    dirs = sorted(d for d in BACKUPS.glob("2*") if (d / "manifest.json").exists())
+    return dirs[-1] if dirs else None
+
+
+def next_free_slot() -> int:
+    """First slot after the images in the latest backup (CHEC can't count them)."""
+    b = latest_backup()
+    n = len(json.loads((b / "manifest.json").read_text())["images"]) if b else 0
+    return n + 1
 
 
 def _need_address(cfg: config.Config) -> str:
@@ -55,7 +70,7 @@ async def _with_mask(cfg, fn):
 
 async def cmd_check(args, cfg):
     n = await _with_mask(cfg, lambda m: m.check())
-    print(f"DIY images on mask: {n}")
+    print(f"Connected. CHEC reply: 0x{n:02x} (not a reliable DIY image count on this mask)")
 
 
 async def cmd_light(args, cfg):
@@ -79,8 +94,8 @@ async def cmd_delete(args, cfg):
 
 
 async def cmd_reset(args, cfg):
-    n = await _with_mask(cfg, lambda m: m.reset())
-    print(f"Deleted {n} DIY image(s).")
+    await _with_mask(cfg, lambda m: m.reset())
+    print(f"Deleted DIY slots 1-{MAX_SLOTS}.")
 
 
 async def cmd_upload(args, cfg):
@@ -88,7 +103,7 @@ async def cmd_upload(args, cfg):
     frames = mimg.load_frames(Path(args.image), cfg, max_frames=args.max_frames)
 
     async def go(m):
-        start = args.slot or (await m.check()) + 1
+        start = args.slot or next_free_slot()
         slots = list(range(start, start + len(frames)))
         print(f"Uploading {len(frames)} frame(s) from {args.image} to slot(s) {slots}")
         for slot, data in zip(slots, frames):
@@ -106,11 +121,11 @@ async def cmd_restore(args, cfg):
         sys.exit(f"{bdir} has no images; restore would only delete. Use `make reset` for that.")
 
     async def go(m):
-        n = await m.reset()
-        print(f"Deleted {n} DIY image(s); restoring {len(images)} from {bdir}")
+        await m.reset()
+        print(f"Cleared DIY slots; restoring {len(images)} image(s) from {bdir}")
         for i, entry in enumerate(images, start=1):
             await m.upload((bdir / entry["file"]).read_bytes(), i)
-        print(f"DIY images on mask now: {await m.check()}")
+        await m.play(list(range(1, min(len(images), 10) + 1)))
 
     await _with_mask(cfg, go)
 
@@ -120,7 +135,8 @@ async def cmd_calibrate(args, cfg):
     data = mimg.to_raw(mimg.test_pattern(cfg), cfg)
 
     async def go(m):
-        slot = (await m.check()) + 1
+        slot = next_free_slot()
+        print(f"Test pattern -> scratch slot {slot}")
         await m.upload(data, slot)
         await m.play([slot])
         print(

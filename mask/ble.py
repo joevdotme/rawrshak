@@ -66,6 +66,8 @@ class Mask:
     # --- high level ---
 
     async def check(self) -> int:
+        """Raw CHEC reply byte. Docs call it the DIY image count, but an SL016 always
+        answers 0x22, so don't use it to pick slots."""
         self._drain()
         await self.send(p.chec())
         msg = await self.expect("CHEC")
@@ -99,11 +101,9 @@ class Mask:
             except TimeoutError:
                 log.warning("no DELEOK (continuing)")
 
-    async def reset(self) -> int:
-        n = await self.check()
-        if n:
-            await self.delete(list(range(1, n + 1)))
-        return n
+    async def reset(self) -> None:
+        """Delete every DIY slot. CHEC can't tell us how many are used, so clear them all."""
+        await self.delete(list(range(1, p.MAX_SLOTS + 1)))
 
     async def upload(self, data: bytes, slot: int, flag: int = p.FLAG_IMAGE) -> None:
         """Upload raw RGB bytes to a DIY slot: DATS -> chunks -> DATCP."""

@@ -4,11 +4,12 @@
 [mask]
 # BLE address of your mask. `make scan` fills this in.
 address = ""
-# Display size in pixels. Unknown for the SL016 until measured with
-# `make snoop-decode` (prints candidate sizes) and confirmed by `make calibrate`.
-width = 0
-height = 0
+# Display size in pixels. Gootus SL016: 46 wide x 58 tall, sent column by column
+# (measured from a capture, confirmed with `make calibrate`). Other masks: run
+# `make snoop-decode` for candidate sizes, then check with `make calibrate`.
+width = 46
+height = 58
 # Pixel order sent to the mask: "row" (row by row from top-left) or "col" (column by column).
-order = "row"
+order = "col"
 flip_x = false
 flip_y = false

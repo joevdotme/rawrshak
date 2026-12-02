@@ -22,7 +22,7 @@ make deps          # apt packages + uv; tells you what to winget on Windows (adb
 make packages      # Python envs (WSL + Windows) + apktool
 make test          # offline tests
 make scan          # find the mask (close the phone app first), saves mask.toml
-make check         # number of DIY images on the mask
+make check         # test the connection
 ```
 
 ### 1. Back up first
@@ -41,7 +41,7 @@ The SL016's pixel size isn't published. After a capture, `make snoop-decode` pri
 and the width × height pairs that fit it. Then:
 
 ```bash
-make size W=46 H=58          # example only, use the size snoop-decode reports for your mask
+make size                    # SL016 default: 46x58, column order; other masks: W=.. H=.. ORDER=row|col
 make calibrate               # shows red/green/blue/white corners; fix flip_x/flip_y/order in mask.toml if wrong
 ```
 
@@ -86,7 +86,7 @@ If the patched app still rejects mitmproxy (certificate pinning), try
   under a fixed key shared by every mask (`mask/protocol.py`).
 - **Upload:** `DATS <size:2><slot:2><1>` → `DATSOK`, then 100-byte packets `<n+1><counter><n≤98 RGB bytes>`,
   each acked with `REOKOK`, then `DATCP <unix time:4>` → `DATCPOK`.
-- **Other commands:** `CHEC` (DIY count), `PLAY <n><slots…>`, `DELE <n><slots…>`, `IMAG <n>`, `ANIM <n>`,
+- **Other commands:** `CHEC` (documented as the DIY count, but an SL016 always answers `0x22`), `PLAY <n><slots…>`, `DELE <n><slots…>`, `IMAG <n>`, `ANIM <n>`,
   `LIGHT <n>`.
 
 ## Layout

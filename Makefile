@@ -122,11 +122,11 @@ sniff-http: ## Run mitmweb on Windows and log the app's HTTP(S) traffic (SWAP_GI
 scan: ## Find the mask and save its address to mask.toml
 	$(MASK) scan
 
-check: ## How many DIY images are on the mask
+check: ## Test the Bluetooth connection to the mask
 	$(MASK) check
 
-size: ## Set display size: make size W=46 H=58 [ORDER=row|col]
-	$(UV) run python -m mask size $(W) $(H) $(if $(ORDER),--order $(ORDER))
+size: ## Set display size (default: SL016, 46x58 portrait, column order): make size [W=46 H=58 ORDER=col]
+	$(UV) run python -m mask size $(or $(W),46) $(or $(H),58) --order $(or $(ORDER),col)
 
 calibrate: ## Upload a test pattern to confirm size/orientation, then delete it
 	$(MASK) calibrate
@@ -158,7 +158,7 @@ upload: ## Upload an image/GIF: make upload IMG=images/x.png [SLOT=n]
 	[ -e backups/latest ] || [ "$(FORCE)" = 1 ] || { echo "No backup yet. Run make backup first (or FORCE=1)."; exit 1; }
 	$(MASK) upload $(IMG) --slot $(SLOT)
 
-reset: ## Delete ALL DIY images from the mask
+reset: ## Delete ALL DIY images from the mask (slots 1-20)
 	@read -r -p "Delete every DIY image on the mask? [y/N] " a; [ "$$a" = y ]
 	$(MASK) reset
 

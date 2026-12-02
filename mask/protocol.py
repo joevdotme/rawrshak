@@ -28,6 +28,8 @@ KEY = bytes.fromhex("32672f7974ad43451d9c6c894a0e8764")
 CHUNK_DATA = 98  # image bytes per upload packet
 PACKET_SIZE = 100  # length byte + counter byte + 98 data bytes
 
+MAX_SLOTS = 20  # advertised DIY capacity
+
 FLAG_BITMAP = 0x00  # text bitmap upload
 FLAG_IMAGE = 0x01  # DIY image upload
 
