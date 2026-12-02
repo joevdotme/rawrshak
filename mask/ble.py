@@ -9,6 +9,7 @@ from bleak import BleakClient, BleakScanner
 from bleak.backends.device import BLEDevice
 
 from . import protocol as p
+from . import slots as slot_cache
 
 log = logging.getLogger(__name__)
 
@@ -90,8 +91,35 @@ class Mask:
         except TimeoutError:
             log.warning("no PLAYOK (continuing)")
 
+    def _link(self) -> str:
+        """Current connection interval, Windows only (bleak doesn't expose it)."""
+        try:
+            params = self.client._backend._requester.get_connection_parameters()  # noqa: SLF001
+            return f"{params.connection_interval * 1.25:.1f} ms interval"
+        except Exception:
+            return "unknown"
+
+    async def prefer_fast_link(self) -> str:
+        """Ask Windows 11 for a throughput-optimized connection (short interval).
+        Windows often settles on a slow power-saving interval, which caps how fast we can switch frames."""
+        before = self._link()
+        try:
+            from winrt.windows.devices.bluetooth import BluetoothLEPreferredConnectionParameters as P
+
+            self.client._backend._requester.request_preferred_connection_parameters(P.throughput_optimized)  # noqa: SLF001
+        except Exception as e:  # not Windows 11, or bleak internals changed
+            return f"link: {before} (couldn't request fast mode: {e.__class__.__name__})"
+        await asyncio.sleep(1.0)  # let the link renegotiate
+        return f"link: {before} -> {self._link()}"
+
+    async def show(self, slot: int) -> None:
+        """Switch to one DIY slot as fast as possible (no PLAYOK wait), for animate."""
+        await self.client.write_gatt_char(p.CMD_UUID, p.play([slot]), response=True)
+        self._drain()
+
     async def delete(self, slots: list[int]) -> None:
         # Highest ids first, 10 at a time, in case the mask renumbers after deleting.
+        slot_cache.forget(self.address, slots)
         ordered = sorted(slots, reverse=True)
         for i in range(0, len(ordered), 10):
             self._drain()
@@ -127,3 +155,4 @@ class Mask:
         print()
         await self.send(p.datcp())
         await self.expect("DATCP", timeout=5)
+        slot_cache.record(self.address, slot, data)

@@ -164,7 +164,7 @@ inkblots: ## List saved inkblots
 	$(UV) run python -m mask.inkblot --list
 
 ##@ Backup / upload / rollback
-.PHONY: backup list-backups upload reset restore
+.PHONY: backup list-backups upload animate reset restore
 
 backup: ## Guided backup of the mask's DIY images (via snoop capture)
 	scripts/backup.sh
@@ -176,7 +176,12 @@ list-backups: ## List backups
 upload: ## Upload an image/GIF: make upload IMG=images/x.png [SLOT=n]
 	[ -n "$(IMG)" ] || { echo "usage: make upload IMG=images/foo.png"; exit 1; }
 	[ -e backups/latest ] || [ "$(FORCE)" = 1 ] || { echo "No backup yet. Run make backup first (or FORCE=1)."; exit 1; }
-	$(MASK) upload $(IMG) --slot $(SLOT)
+	$(MASK) upload $(IMG) --slot $(SLOT) $(if $(filter 1,$(REUPLOAD)),--reupload)
+
+animate: ## Upload frames once, then play them from this PC: make animate [IMG=images/inkblot.gif FPS=10 LIGHT=80 SECONDS=0 REUPLOAD=1]
+	[ -e backups/latest ] || [ "$(FORCE)" = 1 ] || { echo "No backup yet. Run make backup first (or FORCE=1)."; exit 1; }
+	$(MASK) animate $(or $(IMG),images/inkblot.gif) --fps $(or $(FPS),10) --seconds $(or $(SECONDS),0) \
+	  $(if $(LIGHT),--light $(LIGHT)) $(if $(filter 1,$(REUPLOAD)),--reupload)
 
 reset: ## Delete ALL DIY images from the mask (slots 1-20)
 	@read -r -p "Delete every DIY image on the mask? [y/N] " a; [ "$$a" = y ]

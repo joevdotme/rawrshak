@@ -8,11 +8,13 @@ import asyncio
 import json
 import logging
 import sys
+import time
 from pathlib import Path
 
 from . import config
 from . import image as mimg
 from . import protocol as p
+from . import slots as slot_cache
 from .protocol import MAX_SLOTS
 
 BACKUPS = config.ROOT / "backups"
@@ -118,6 +120,73 @@ async def cmd_upload(args, cfg):
     await _with_mask(cfg, go)
 
 
+def spread(slots: list[int], n: int = 10) -> list[int]:
+    """n slots spaced evenly through the whole loop (the mask's own PLAY takes at most 10),
+    so the offline loop still covers the full cycle instead of the first 10 frames."""
+    if len(slots) <= n:
+        return list(slots)
+    return [slots[round(i * len(slots) / n)] for i in range(n)]
+
+
+async def cmd_animate(args, cfg):
+    """Upload frames once (skipping slots that already match), then switch between them
+    from here at a steady FPS. The mask's own DIY playback is slow; this isn't."""
+    _need_size(cfg)
+    start = args.slot or next_free_slot()
+    room = MAX_SLOTS - start + 1
+    frames = mimg.load_frames(Path(args.image), cfg, max_frames=min(args.max_frames, room))
+    slots = list(range(start, start + len(frames)))
+    addr = _need_address(cfg)
+
+    async def go(m):
+        todo = [(s, d) for s, d in zip(slots, frames) if args.reupload or not slot_cache.has(addr, s, d)]
+        if todo:
+            print(f"Uploading {len(todo)} of {len(frames)} frame(s) to slots {slots[0]}-{slots[-1]}")
+            for s, d in todo:
+                await m.upload(d, s)
+        else:
+            print(f"All {len(frames)} frames already on the mask (slots {slots[0]}-{slots[-1]}); REUPLOAD=1 to force")
+
+        if hasattr(m, "prefer_fast_link"):
+            print(await m.prefer_fast_link())
+        if args.light is not None:
+            await m.light(args.light)
+            print(f"Brightness set to {args.light}")
+        interval = 1 / args.fps
+        stop_at = time.monotonic() + args.seconds if args.seconds else None
+        print(f"Playing {len(frames)} frames at {args.fps:g} fps. Ctrl+C to stop.")
+        n, t_report, n_report = 0, time.monotonic(), 0
+        next_t = time.monotonic()
+        try:
+            while stop_at is None or time.monotonic() < stop_at:
+                await m.show(slots[n % len(slots)])
+                n += 1
+                next_t += interval
+                now = time.monotonic()
+                if next_t > now:
+                    await asyncio.sleep(next_t - now)
+                else:
+                    next_t = now  # running behind; don't try to catch up in a burst
+                if now - t_report >= 5:
+                    actual = (n - n_report) / (now - t_report)
+                    note = "" if actual > args.fps * 0.9 else "  (mask/Bluetooth can't keep up; this is the ceiling)"
+                    print(f"  {actual:.1f} fps{note}", flush=True)
+                    t_report, n_report = now, n
+        except (KeyboardInterrupt, asyncio.CancelledError):
+            task = asyncio.current_task()
+            if task:
+                task.uncancel()  # let the cleanup below run after Ctrl+C
+        # Leave the mask looping on its own (offline) instead of a frozen frame.
+        offline = spread(slots)
+        await m.play(offline)
+        print(f"Stopped. Mask is now looping {len(offline)} of the frames on its own (slots {offline}).")
+
+    try:
+        await _with_mask(cfg, go)
+    except KeyboardInterrupt:
+        pass
+
+
 async def cmd_restore(args, cfg):
     bdir = Path(args.backup)
     manifest = json.loads((bdir / "manifest.json").read_text())
@@ -189,6 +258,15 @@ def main(argv=None):
     s.add_argument("image")
     s.add_argument("--slot", type=int, default=0, help="first slot (default: after existing DIY images)")
     s.add_argument("--max-frames", type=int, default=10)
+    s.add_argument("--reupload", action="store_true", help="upload every frame even if it's already on the mask")
+    s = sub.add_parser("animate", help="upload frames once, then switch them from here at FPS")
+    s.add_argument("image")
+    s.add_argument("--fps", type=float, default=10)
+    s.add_argument("--light", type=int, help="set brightness first (0-255; over ~128 flickers)")
+    s.add_argument("--seconds", type=float, default=0, help="stop after this long (0 = until Ctrl+C)")
+    s.add_argument("--slot", type=int, default=0, help="first slot (default: after backed-up images)")
+    s.add_argument("--max-frames", type=int, default=MAX_SLOTS)
+    s.add_argument("--reupload", action="store_true", help="ignore mask-state.json and upload every frame")
     s = sub.add_parser("restore")
     s.add_argument("backup")
     sub.add_parser("calibrate")

@@ -10,3 +10,4 @@ backups/
 mask.toml
 images/*
 !images/.gitkeep
+mask-state.json

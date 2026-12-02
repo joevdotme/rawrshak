@@ -79,6 +79,25 @@ make inkblot BLOT=spooky          # regenerate a saved one (add MORPH=, COLOR=..
 make inkblots                     # list saved ones
 ```
 
+### Smooth animation (`make animate`)
+
+The mask plays uploaded DIY images slowly, and it can play at most 10 in a loop. `make animate`
+uploads up to 19 frames once, then switches between them from your PC at a steady frame rate,
+much closer to the built-in animations. It needs the PC to stay connected, and stops on Ctrl+C,
+returning the mask to its normal loop.
+
+```bash
+make inkblot FRAMES=19 ANIMATE=1  # new blot, uploaded and played
+make animate FPS=12 LIGHT=80      # replay without re-uploading; dimmer = less column flicker
+make animate IMG=images/x.gif SECONDS=30
+make animate REUPLOAD=1           # if the phone app changed the slots
+```
+
+Which frames are on which slot is tracked in `mask-state.json` (local only), since the mask can't
+report it. The actual frame rate is printed every 5 seconds. Over Bluetooth from a PC the ceiling is about
+13-18 fps and it wobbles, so pick a rate it can hold steadily (default 10). When you stop, the mask keeps
+looping 10 evenly spaced frames on its own, as an offline fallback.
+
 ### 4. Roll back
 
 ```bash
