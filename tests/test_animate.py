@@ -154,6 +154,7 @@ def test_calibrate_rejects_slot_past_end(tmp_path, monkeypatch):
 
 
 def test_calibrate_uses_slot_after_highest_backup(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "ROOT", tmp_path)
     monkeypatch.setattr(cli, "BACKUPS", tmp_path)
     b = tmp_path / "20261201-120000"
     b.mkdir()
