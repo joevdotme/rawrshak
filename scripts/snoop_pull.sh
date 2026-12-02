@@ -22,6 +22,6 @@ if [[ -z $log ]]; then
   exit 1
 fi
 unzip -o -j -q "$out/bugreport.zip" "$log" -d "$out"
-mv -f "$out/$(basename "$log")" "$out/btsnoop_hci.log"
+[[ $(basename "$log") == btsnoop_hci.log ]] || mv -f "$out/$(basename "$log")" "$out/btsnoop_hci.log"
 rm -f "$out/bugreport.zip"
 echo "Saved $out/btsnoop_hci.log"

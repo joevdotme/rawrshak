@@ -4,11 +4,22 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+ADB=${ADB:-adb.exe}
+if ! command -v "$ADB" >/dev/null; then
+  echo "$ADB not found. On Windows: winget install Google.PlatformTools, then wsl --shutdown and reopen WSL." >&2
+  exit 1
+fi
+if ! "$ADB" devices | tr -d '\r' | grep -qE $'\tdevice$'; then
+  echo "No phone visible to adb. Plug it in, enable USB debugging, and accept the prompt on the phone." >&2
+  echo "Check with: $ADB devices" >&2
+  exit 1
+fi
+
 ts=$(date +%Y%m%d-%H%M%S)
 cap="captures/$ts"
 dest="backups/$ts"
 
-echo "== Step 1/3: count DIY images on the mask (phone app must be disconnected / closed)"
+echo "== Step 1/3: check the mask is reachable (phone app must be disconnected / closed)"
 if scripts/win.sh run python -m mask check; then :; else
   echo "(couldn't check; continuing - the snoop capture is what matters)"
 fi
