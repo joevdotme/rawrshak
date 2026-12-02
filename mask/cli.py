@@ -112,10 +112,15 @@ async def cmd_upload(args, cfg):
     async def go(m):
         start = args.slot or next_free_slot()
         slots = list(range(start, start + len(frames)))
-        print(f"Uploading {len(frames)} frame(s) from {args.image} to slot(s) {slots}")
-        for slot, data in zip(slots, frames):
+        todo = [(s, d) for s, d in zip(slots, frames) if args.reupload or not slot_cache.has(m.address, s, d)]
+        if len(todo) < len(frames):
+            print(f"{len(frames) - len(todo)} of {len(frames)} frame(s) already on the mask; skipping those")
+        if todo:
+            print(f"Uploading {len(todo)} frame(s) from {args.image} to slot(s) {[s for s, _ in todo]}")
+        for slot, data in todo:
             await m.upload(data, slot)
         await m.play(slots[:10])
+        print(f"Playing slots {slots[0]}-{slots[min(len(slots), 10) - 1]}.")
 
     await _with_mask(cfg, go)
 
@@ -280,7 +285,22 @@ def main(argv=None):
     cfg = config.load()
     fn = globals()[f"cmd_{args.cmd}"]
     if asyncio.iscoroutinefunction(fn):
-        asyncio.run(fn(args, cfg))
+        from bleak.exc import BleakError
+
+        from .ble import MaskNotFound, UploadFailed
+
+        try:
+            asyncio.run(fn(args, cfg))
+        except KeyboardInterrupt:
+            sys.exit(130)
+        except MaskNotFound as e:
+            sys.exit(str(e))
+        except UploadFailed as e:
+            sys.exit(f"\n{e}.\nFrames that finished are kept. Run the same command again to carry on from here\n"
+                     "(move the mask closer to the PC if this keeps happening).")
+        except BleakError as e:
+            sys.exit(f"Lost the Bluetooth connection to the mask: {e}\n"
+                     "Is it still on and in range? Run the command again to reconnect.")
     else:
         fn(args, cfg)
 

@@ -173,7 +173,7 @@ list-backups: ## List backups
 	for d in backups/*/; do [ -f $$d/manifest.json ] && printf '%s  %s images\n' $$d \
 	  $$(python3 -c "import json,sys; print(len(json.load(open(sys.argv[1]))['images']))" $$d/manifest.json); done || true
 
-upload: ## Upload an image/GIF: make upload IMG=images/x.png [SLOT=n]
+upload: ## Upload an image/GIF (resumes; REUPLOAD=1 sends all): make upload IMG=images/x.png [SLOT=n]
 	[ -n "$(IMG)" ] || { echo "usage: make upload IMG=images/foo.png"; exit 1; }
 	[ -e backups/latest ] || [ "$(FORCE)" = 1 ] || { echo "No backup yet. Run make backup first (or FORCE=1)."; exit 1; }
 	$(MASK) upload $(IMG) --slot $(SLOT) $(if $(filter 1,$(REUPLOAD)),--reupload)
