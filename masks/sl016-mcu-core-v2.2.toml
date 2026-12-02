@@ -1,0 +1,11 @@
+# Gootus SL016 "Shining Mask", first unit (retired 2026-12: power stage burned out).
+# Bluetooth module: "MCU Core V2.2" (2021-11-18). Measured and calibrated in this repo:
+# 8004-byte DIY images = 46x58 portrait, sent column by column; CHEC always answers 0x22.
+# To reuse for a mask of the same revision: cp masks/sl016-mcu-core-v2.2.toml mask.toml, then make scan.
+[mask]
+address = "AE:C9:C3:23:00:C7"
+width = 46
+height = 58
+order = "col"
+flip_x = false
+flip_y = false
